@@ -1,0 +1,86 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15
+    container_name: winsup-crm-db
+    environment:
+      POSTGRES_DB: winsup_crm
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+    networks:
+      - winsup-network
+
+  # Backend API
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: winsup-crm-backend
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: winsup_crm
+      DB_USER: postgres
+      DB_PASSWORD: password
+      PORT: 3001
+      NODE_ENV: production
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODEL: llama2
+    ports:
+      - "3001:3001"
+    depends_on:
+      - postgres
+      - ollama
+    volumes:
+      - ./backend/logs:/app/logs
+    networks:
+      - winsup-network
+
+  # Frontend
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: winsup-crm-frontend
+    environment:
+      REACT_APP_API_URL: http://localhost:3001/api
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    networks:
+      - winsup-network
+
+  # Ollama AI Service
+  ollama:
+    image: ollama/ollama:latest
+    container_name: winsup-crm-ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - winsup-network
+    # Pull the model on startup
+    entrypoint: >
+      sh -c "
+      ollama serve &
+      sleep 10 &&
+      ollama pull llama2 &&
+      wait
+      "
+
+volumes:
+  postgres_data:
+  ollama_data:
+
+networks:
+  winsup-network:
+    driver: bridge
